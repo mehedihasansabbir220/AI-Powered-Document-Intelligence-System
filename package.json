@@ -4,10 +4,17 @@
   "packageManager": "pnpm@9.15.0",
   "scripts": {
     "dev:web": "pnpm --filter @documind/web dev",
+    "dev:worker": "pnpm --filter @documind/web worker:dev",
+    "dev:document-engine": "cd services/document-engine && .venv/bin/uvicorn app.main:app --reload --host 127.0.0.1 --port 8000",
     "build:web": "pnpm --filter @documind/web build",
-    "lint": "pnpm -r lint",
+    "db:migrate": "pnpm --filter @documind/web db:migrate",
+    "db:seed": "pnpm --filter @documind/web db:seed",
     "typecheck": "pnpm -r typecheck",
-    "dev:document-engine": "cd services/document-engine && uvicorn app.main:app --reload --host 0.0.0.0 --port 8000"
+    "test": "pnpm --filter @documind/web test && pnpm test:engine",
+    "test:web": "pnpm --filter @documind/web test",
+    "test:integration": "pnpm --filter @documind/web test:integration",
+    "test:engine": "cd services/document-engine && .venv/bin/python -m pytest -q",
+    "eval": "cd services/document-engine && .venv/bin/python -m evaluation.run"
   },
   "devDependencies": {
     "typescript": "^5.7.3"
