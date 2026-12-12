@@ -231,16 +231,13 @@ Implemented and covered by passing automated tests:
 
 - Document engine: file-signature validation, digital PDF extraction, OCR (scanned PDF, PNG, JPG, TIFF, multi-frame TIFF, low-contrast scans), XLSX and CSV parsing — 18 pytest tests
 - Financial validation, duplicate keys, cross-document comparison, natural-language query parsing, Gemini provider (free-tier guard, quota/rate-limit/timeout/malformed-output handling) — 28 unit tests
-- Web app: production build passes; login, health and dashboard verified against a running server
-
-Implemented, not yet fully verified:
-
-- Pipeline/API integration tests (`pnpm test:integration`) are written but have not been run yet
-- A full end-to-end run (upload → worker → engine → Gemini) has not been done yet
+- API and pipeline against a real database and Redis: auth/RBAC, uploads, access isolation, corrections, comparison, search, Gemini quota exhaustion and resume, retries/dead-letter, idempotency, order-independent duplicate detection — 21 integration tests
+- Web app: production build passes
+- End-to-end run with the real Gemini free tier (`gemini-3.5-flash-lite`) on 5 synthetic documents (digital PDF, vendor-copy PDF, skewed/noisy scanned PDF, PNG, XLSX ledger): all fields extracted correctly, planted ledger typo caught, all cross-document comparisons and duplicate verdicts correct
 
 Still to do:
 
-- End-to-end run with a real Gemini key on a labeled synthetic dataset, and the measured evaluation report (accuracy, OCR error rate, throughput)
+- Measured evaluation on a larger labeled synthetic dataset (field accuracy, OCR error rate, throughput, 1,000-page PDF)
 - Remaining documentation: `IMPLEMENTATION_PLAN.md`, `DATABASE_SCHEMA.md`, `API_SPEC.md`, `TECHNICAL_DECISIONS.md`, AI prompts, AI-assistance disclosure, demo script
 - Known limitation: `.xls` parsing is implemented (xlrd) but has no automated test fixture yet
 
