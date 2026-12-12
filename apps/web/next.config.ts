@@ -1,5 +1,8 @@
 import type { NextConfig } from "next";
 
+// Configuration comes from the repository-root .env, loaded by src/server/env.ts on first use
+// (shared with the worker and the Python engine).
+
 const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "X-Frame-Options", value: "SAMEORIGIN" },

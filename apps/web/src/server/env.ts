@@ -1,5 +1,6 @@
 import path from "node:path";
 import { z } from "zod";
+import { loadRootEnv } from "./loadRootEnv";
 
 const bool = z
   .enum(["true", "false", "1", "0"])
@@ -10,8 +11,8 @@ const schema = z.object({
   DATABASE_URL: z.string().url(),
   REDIS_URL: z.string().url(),
   DOCUMENT_ENGINE_URL: z.string().url().default("http://localhost:8000"),
-  DOCUMENT_ENGINE_TOKEN: z.string().min(16).optional(),
-  SESSION_SECRET: z.string().min(32, "SESSION_SECRET must be at least 32 characters"),
+  // Empty means "not configured".
+  DOCUMENT_ENGINE_TOKEN: z.preprocess((v) => (v === "" ? undefined : v), z.string().min(16).optional()),
   UPLOAD_DIR: z.string().default("./uploads"),
   MAX_UPLOAD_MB: z.coerce.number().int().positive().max(2048).default(100),
 
@@ -41,6 +42,7 @@ let cached: Env | null = null;
 
 export function env(): Env {
   if (cached) return cached;
+  loadRootEnv();
   const parsed = schema.safeParse(process.env);
   if (!parsed.success) {
     const issues = parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");

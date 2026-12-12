@@ -9,31 +9,37 @@
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 
-body {
-  @apply bg-slate-50 text-slate-900 antialiased;
-}
-
-.input {
-  @apply w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm shadow-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100 disabled:bg-slate-100;
-}
-.btn {
+/* Tailwind v4: classes reused via @apply must be declared with @utility. */
+@utility btn {
   @apply inline-flex items-center justify-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50;
 }
-.btn-primary {
+@utility btn-primary {
   @apply btn bg-brand-600 text-white hover:bg-brand-700;
 }
-.btn-secondary {
+@utility btn-secondary {
   @apply btn border border-slate-300 bg-white text-slate-700 hover:bg-slate-50;
 }
-.btn-danger {
+@utility btn-danger {
   @apply btn bg-red-600 text-white hover:bg-red-700;
 }
-.table {
-  @apply w-full text-left text-sm;
+@utility input {
+  @apply w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm shadow-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100 disabled:bg-slate-100;
 }
-.table th {
-  @apply border-b border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-slate-500;
+
+@layer base {
+  body {
+    @apply bg-slate-50 text-slate-900 antialiased;
+  }
 }
-.table td {
-  @apply border-b border-slate-100 px-3 py-2 align-top;
+
+@layer components {
+  .table {
+    @apply w-full text-left text-sm;
+  }
+  .table th {
+    @apply border-b border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-slate-500;
+  }
+  .table td {
+    @apply border-b border-slate-100 px-3 py-2 align-top;
+  }
 }
