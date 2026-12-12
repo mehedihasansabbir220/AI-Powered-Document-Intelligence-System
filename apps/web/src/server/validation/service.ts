@@ -1,0 +1,75 @@
+import { one, query, transaction } from "../db";
+import { env } from "../env";
+import { duplicateKey } from "./duplicates";
+import { requiresReview, validateInvoice, type ValidationIssue } from "./financial";
+
+interface InvoiceRow {
+  id: string; document_id: string; source_kind: string; invoice_number: string | null; invoice_date: string | null;
+  supplier_name: string | null; customer_name: string | null; subtotal: string | null; tax: string | null; discount: string | null;
+  shipping: string | null; other_charges: string | null; total: string | null; currency: string | null; review_status: string;
+  uncertain_fields: string[]; conflicts: unknown[]; supplier_normalized: string | null; invoice_number_normalized: string | null;
+}
+
+/**
+ * Deterministic validation + duplicate detection for one invoice. Replaces its open
+ * validation errors and sets review status (reviewer decisions are preserved).
+ */
+export async function revalidateInvoice(invoiceId: string, opts: { preserveReview?: boolean } = {}): Promise<{ issues: ValidationIssue[]; reviewStatus: string }> {
+  const inv = await one<InvoiceRow>("SELECT * FROM invoices WHERE id = $1", [invoiceId]);
+  if (!inv) throw new Error("invoice not found");
+  const items = await query<{ quantity: string | null; unit_price: string | null; amount: string | null }>(
+    "SELECT quantity, unit_price, amount FROM invoice_line_items WHERE invoice_id = $1 ORDER BY line_number", [inv.id],
+  );
+  const issues = validateInvoice({ ...inv, line_items: items }, { tolerance: env().AMOUNT_TOLERANCE });
+
+  const key = duplicateKey(inv);
+  let duplicateOf: string | null = null;
+  if (key) {
+    const dup = await one<{ id: string; document_id: string }>(
+      `SELECT id, document_id FROM invoices WHERE duplicate_key = $1 AND document_id <> $2 AND source_kind = $3 AND id <> $4
+        ORDER BY created_at LIMIT 1`,
+      [key, inv.document_id, inv.source_kind, inv.id],
+    );
+    if (dup) {
+      duplicateOf = dup.id;
+      issues.push({ rule_code: "DUPLICATE_INVOICE", severity: "error", field: "invoice_number", message: "Exact duplicate of an invoice in another document (supplier, number, date, currency and total match)", actual_value: dup.document_id });
+    }
+  }
+  if (!duplicateOf && inv.invoice_number_normalized && inv.supplier_normalized) {
+    // Similar (not exact) duplicates are flagged for review, never rejected automatically.
+    const similar = await one<{ document_id: string }>(
+      `SELECT document_id FROM invoices WHERE invoice_number_normalized = $1 AND supplier_normalized = $2 AND document_id <> $3 AND source_kind = $4 LIMIT 1`,
+      [inv.invoice_number_normalized, inv.supplier_normalized, inv.document_id, inv.source_kind],
+    );
+    if (similar) issues.push({ rule_code: "POSSIBLE_DUPLICATE", severity: "warning", field: "invoice_number", message: "Another invoice from this supplier has the same number but different details", actual_value: similar.document_id });
+  }
+
+  const needsReview = inv.source_kind === "ledger_row"
+    ? issues.some((i) => i.severity === "error")
+    : requiresReview(issues, inv.uncertain_fields, inv.conflicts);
+  const computed = needsReview ? "needs_review" : "auto_approved";
+
+  await transaction(async (client) => {
+    await client.query("DELETE FROM validation_errors WHERE invoice_id = $1 AND NOT is_resolved", [inv.id]);
+    for (const i of issues) {
+      // An issue a reviewer already resolved (same rule+field) stays resolved.
+      const resolved = await client.query(
+        "SELECT 1 FROM validation_errors WHERE invoice_id = $1 AND rule_code = $2 AND field IS NOT DISTINCT FROM $3 AND is_resolved", [inv.id, i.rule_code, i.field],
+      );
+      if (resolved.rowCount) continue;
+      await client.query(
+        `INSERT INTO validation_errors (invoice_id, document_id, rule_code, severity, field, message, expected_value, actual_value)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+        [inv.id, inv.document_id, i.rule_code, i.severity, i.field, i.message, i.expected_value ?? null, i.actual_value ?? null],
+      );
+    }
+    await client.query(
+      `UPDATE invoices SET duplicate_key = $2, duplicate_of_invoice_id = $3,
+         review_status = CASE WHEN $5 AND review_status IN ('corrected','approved','rejected') THEN review_status ELSE $4 END
+       WHERE id = $1`,
+      [inv.id, key, duplicateOf, computed, opts.preserveReview ?? true],
+    );
+  });
+  const after = await one<{ review_status: string }>("SELECT review_status FROM invoices WHERE id = $1", [inv.id]);
+  return { issues, reviewStatus: after!.review_status };
+}
