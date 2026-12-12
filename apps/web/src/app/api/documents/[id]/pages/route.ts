@@ -12,7 +12,7 @@ export const GET = route<{ id: string }>({}, async (req, { user, params }) => {
   if (doc.file_kind === "spreadsheet" || doc.file_kind === "csv") {
     const sheets = await query(
       `SELECT sheet_index, sheet_name, header_row, columns, row_count,
-              (SELECT jsonb_agg(r) FROM (SELECT * FROM jsonb_array_elements(rows) LIMIT 200) r) AS rows
+              (SELECT coalesce(jsonb_agg(r.value), '[]'::jsonb) FROM (SELECT value FROM jsonb_array_elements(rows) WITH ORDINALITY ORDER BY ordinality LIMIT 200) r) AS rows
          FROM document_sheets WHERE document_id = $1 ORDER BY sheet_index`,
       [doc.id],
     );

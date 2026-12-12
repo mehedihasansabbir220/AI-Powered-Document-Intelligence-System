@@ -50,7 +50,7 @@ export function DocumentPreview({ documentId, fileKind, mimeType, page }: { docu
               <div className="max-h-96 overflow-auto rounded border border-slate-200">
                 <table className="table text-xs">
                   <thead><tr><th>Row</th>{s.columns.map((c) => <th key={c.letter}>{c.letter}: {c.header}</th>)}</tr></thead>
-                  <tbody>{(s.rows ?? []).map((r) => <tr key={r.row_number}><td className="text-slate-400">{r.row_number}</td>{s.columns.map((c) => <td key={c.letter}>{String(r.cells[c.header]?.raw ?? "")}</td>)}</tr>)}</tbody>
+                  <tbody>{(s.rows ?? []).map((r) => <tr key={r.row_number}><td className="text-slate-400">{r.row_number}</td>{s.columns.map((c) => <td key={c.letter}>{String(r.cells?.[c.header]?.raw ?? "")}</td>)}</tr>)}</tbody>
                 </table>
               </div>
             </div>

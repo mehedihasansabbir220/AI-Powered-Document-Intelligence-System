@@ -5,6 +5,7 @@ import { GET as getDocument } from "@/app/api/documents/[id]/route";
 import { POST as reprocess } from "@/app/api/documents/[id]/reprocess/route";
 import { GET as getStatus } from "@/app/api/documents/[id]/status/route";
 import { GET as getFile } from "@/app/api/documents/[id]/file/route";
+import { GET as getPages } from "@/app/api/documents/[id]/pages/route";
 import { GET as listDocuments } from "@/app/api/documents/route";
 import { POST as upload } from "@/app/api/documents/upload/route";
 import { GET as getInvoice, PATCH as patchInvoice } from "@/app/api/invoices/[id]/route";
@@ -133,6 +134,25 @@ describe("document access and status", () => {
     expect(ok.status).toBe(202);
     const badJson = await reprocess(req(`/api/documents/${docId}/reprocess`, { method: "POST", cookie: admin.cookie, body: "{nope", headers: { "content-type": "application/json" } }), ctx({ id: docId }));
     expect(badJson.status).toBe(400);
+  });
+});
+
+describe("document content preview", () => {
+  it("returns sheet rows with cells and original row numbers, and page text for PDFs", async () => {
+    const ledger = await seedLedger(admin.id, [
+      { number: "PV-1", vendor: "Acme", date: "2026-01-02", net: 10, vat: 1, total: 11, ccy: "USD" },
+      { number: "PV-2", vendor: "Beta", date: "2026-01-03", net: 20, vat: 2, total: 22, ccy: "USD" },
+    ]);
+    const sheets = await (await getPages(req(`/api/documents/${ledger.docId}/pages`, { cookie: admin.cookie }), ctx({ id: ledger.docId }))).json();
+    expect(sheets.kind).toBe("sheets");
+    const rows = sheets.sheets[0].rows;
+    expect(rows.map((r: { row_number: number }) => r.row_number)).toEqual([2, 3]);
+    expect(rows[0].cells["Invoice No"]).toMatchObject({ raw: "PV-1", ref: "A2" });
+
+    const pdf = await seedParsedDocument(admin.id, ["page one text", "page two text"]);
+    const pages = await (await getPages(req(`/api/documents/${pdf.docId}/pages?from=2&limit=1`, { cookie: admin.cookie }), ctx({ id: pdf.docId }))).json();
+    expect(pages).toMatchObject({ kind: "pages", page_count: 2 });
+    expect(pages.pages).toEqual([expect.objectContaining({ page_number: 2, text_content: "page two text" })]);
   });
 });
 
