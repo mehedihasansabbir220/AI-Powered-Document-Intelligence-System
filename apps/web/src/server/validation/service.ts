@@ -77,10 +77,14 @@ export async function revalidateInvoice(invoiceId: string, opts: { preserveRevie
         [inv.id, inv.document_id, i.rule_code, i.severity, i.field, i.message, i.expected_value ?? null, i.actual_value ?? null],
       );
     }
+    // Only write when something changes: an unconditional UPDATE would bump updated_at (the version used
+    // for optimistic locking) whenever a related invoice is re-checked, making a reviewer's save fail.
     await client.query(
       `UPDATE invoices SET duplicate_key = $2, duplicate_of_invoice_id = $3,
          review_status = CASE WHEN $5 AND review_status IN ('corrected','approved','rejected') THEN review_status ELSE $4 END
-       WHERE id = $1`,
+       WHERE id = $1
+         AND (duplicate_key IS DISTINCT FROM $2 OR duplicate_of_invoice_id IS DISTINCT FROM $3::uuid
+              OR review_status IS DISTINCT FROM CASE WHEN $5 AND review_status IN ('corrected','approved','rejected') THEN review_status ELSE $4 END)`,
       [inv.id, key, duplicateOf, computed, opts.preserveReview ?? true],
     );
   });

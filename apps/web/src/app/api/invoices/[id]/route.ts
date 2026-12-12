@@ -65,7 +65,10 @@ export const PATCH = route<{ id: string }>({ role: "reviewer" }, async (req, { u
   const id = uuidParam(params.id);
   const body = await parseJson(req, patchSchema);
   const current = await loadInvoice(user, id, false);
-  if (body.expected_updated_at && new Date(body.expected_updated_at).getTime() !== new Date(String(current.updated_at)).getTime()) {
+  // Compare as epoch milliseconds. updated_at comes back from pg as a Date; String(Date) drops the
+  // milliseconds, which made nearly every save look like a conflict.
+  const millis = (v: unknown) => (v instanceof Date ? v.getTime() : new Date(String(v)).getTime());
+  if (body.expected_updated_at && millis(body.expected_updated_at) !== millis(current.updated_at)) {
     throw new HttpError(409, "conflict", "Invoice was modified by someone else. Reload and try again.");
   }
 
