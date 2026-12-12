@@ -225,21 +225,54 @@ docker-compose.yml      PostgreSQL (pgvector) + Redis
 | Document **rate limited** | Gemini free quota exhausted. Wait for the reset, then **Resume / retry**. |
 | Semantic search unavailable | The document engine isn't running: `pnpm dev:document-engine`. |
 
+## Documentation
+
+| Document | Contents |
+|---|---|
+| [Architecture](docs/ARCHITECTURE.md) | Components, the 10-stage pipeline, extraction flow, security model |
+| [Database schema](docs/DATABASE_SCHEMA.md) | ER diagram, every table, integrity rules, indexes |
+| [API specification](docs/API_SPEC.md) | Every endpoint, request/response shapes, errors, roles |
+| [Technical decisions](docs/TECHNICAL_DECISIONS.md) | What was chosen, why, and what it costs |
+| [AI prompts](docs/AI_PROMPTS.md) | The extraction prompt, schema, version history |
+| [Evaluation report](docs/EVALUATION_REPORT.md) | Measured accuracy, OCR error, throughput, limitations |
+| [Implementation plan](docs/IMPLEMENTATION_PLAN.md) | Phases, status and how each item was verified |
+| [Demo walkthrough](docs/DEMO_WALKTHROUGH.md) | A 12-minute demo script with synthetic documents |
+| [AI-assisted development](docs/AI_ASSISTED_DEVELOPMENT.md) | How AI tools were used to build this |
+
+## Evaluation
+
+Measured on labeled synthetic data through the real pipeline (`pnpm eval`); full results and limitations in
+the [evaluation report](docs/EVALUATION_REPORT.md). Held-out dataset, 29 documents / 38 invoices
+(digital, scanned and photographed invoices, multi-invoice PDFs, an XLSX ledger), `gemini-3.5-flash-lite` free tier:
+
+| Metric | Result |
+|---|---|
+| Field-level accuracy | 99.7% |
+| Invoices with every field correct | 97.4% |
+| Invented values (fields that must stay empty) | 0 of 91 |
+| Planted validation problems caught (recall) | 100% |
+| Ledger reconciliation verdicts | 6 / 6 |
+| OCR character error rate | 0.06% |
+| 1,000-page PDF | Parsed in 23 s, 50 scanned pages OCR'd in 5 min; AI extraction not measured (run skipped) |
+
 ## Project status
 
-Implemented and covered by passing automated tests:
+Implemented and verified by passing automated tests or measured runs:
 
-- Document engine: file-signature validation, digital PDF extraction, OCR (scanned PDF, PNG, JPG, TIFF, multi-frame TIFF, low-contrast scans), XLSX and CSV parsing — 18 pytest tests
-- Financial validation, duplicate keys, cross-document comparison, natural-language query parsing, Gemini provider (free-tier guard, quota/rate-limit/timeout/malformed-output handling) — 28 unit tests
-- API and pipeline against a real database and Redis: auth/RBAC, uploads, access isolation, corrections, comparison, search, Gemini quota exhaustion and resume, retries/dead-letter, idempotency, order-independent duplicate detection — 21 integration tests
+- Document engine: file-signature validation, digital PDF extraction with text normalization, OCR (scanned PDF, PNG, JPG, TIFF, multi-frame TIFF, low-contrast scans), XLSX, XLS and CSV parsing — 20 pytest tests (8 with real OCR)
+- Financial validation, duplicate keys, cross-document comparison, natural-language query parsing, Gemini provider (free-tier guard, quota and rate-limit handling, timeouts, malformed output) — 29 unit tests
+- API and pipeline against a real database and Redis: auth/RBAC, uploads, access isolation (including comparisons), corrections, comparison, search, Gemini quota exhaustion and resume, retries/dead-letter, idempotency, order-independent duplicate detection, cancellation of superseded runs — 25 integration tests
 - Web app: production build passes
-- End-to-end run with the real Gemini free tier (`gemini-3.5-flash-lite`) on 5 synthetic documents (digital PDF, vendor-copy PDF, skewed/noisy scanned PDF, PNG, XLSX ledger): all fields extracted correctly, planted ledger typo caught, all cross-document comparisons and duplicate verdicts correct
+- Measured evaluation (above); for the 1,000-page PDF only parsing and OCR were measured
 
-Still to do:
+Partial / not done:
 
-- Measured evaluation on a larger labeled synthetic dataset (field accuracy, OCR error rate, throughput, 1,000-page PDF)
-- Remaining documentation: `IMPLEMENTATION_PLAN.md`, `DATABASE_SCHEMA.md`, `API_SPEC.md`, `TECHNICAL_DECISIONS.md`, AI prompts, AI-assistance disclosure, demo script
-- Known limitation: `.xls` parsing is implemented (xlrd) but has no automated test fixture yet
+- No browser-level UI tests; the UI was exercised manually.
+- No CI pipeline; tests run locally.
+- Currency symbols on scanned pages (`€`, `£`) are sometimes not read by OCR; the currency is then left empty and the invoice goes to review (see the evaluation report).
+- A `full` reprocess replaces a document's invoices, including manually corrected ones; use `resume` to keep reviewed work.
+- Search relevance has not been measured (no labeled queries).
+- Extraction accuracy on a 1,000-page document has not been measured (the run was skipped after parsing and OCR).
 
 ## Security notes
 
