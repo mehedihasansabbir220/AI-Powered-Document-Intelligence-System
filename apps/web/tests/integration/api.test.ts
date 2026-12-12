@@ -6,6 +6,7 @@ import { POST as reprocess } from "@/app/api/documents/[id]/reprocess/route";
 import { GET as getStatus } from "@/app/api/documents/[id]/status/route";
 import { GET as getFile } from "@/app/api/documents/[id]/file/route";
 import { GET as getPages } from "@/app/api/documents/[id]/pages/route";
+import { GET as getResults } from "@/app/api/documents/[id]/results/route";
 import { GET as listDocuments } from "@/app/api/documents/route";
 import { POST as upload } from "@/app/api/documents/upload/route";
 import { GET as getInvoice, PATCH as patchInvoice } from "@/app/api/invoices/[id]/route";
@@ -259,6 +260,25 @@ describe("verification and search APIs", () => {
     // Viewers never see other users' invoices in search results
     const asViewer = await (await search(req("/api/search?q=Globex&mode=keyword", { cookie: viewer.cookie }), ctx({}))).json();
     expect(asViewer.invoices).toHaveLength(0);
+  });
+
+  it("never reveals another user's document through an automatic comparison", async () => {
+    const stub = () => setExtractionProviderFactory(() => ({
+      name: "stub", model: "stub",
+      extractInvoices: async () => ({ result: { invoices: [{ invoice_number: "LEAK-1", invoice_date: "2026-10-02", supplier_name: "Initech", customer_name: null, subtotal: 10, tax: 1, discount: null, shipping: null, other_charges: null, total: 11, currency: "USD", line_items: [], source_pages: [1], evidence: [], missing_fields: [], uncertain_fields: [], conflicts: [] }] }, rawResponse: {}, model: "stub", promptVersion: "t", attempts: 1 }),
+    }));
+    stub();
+    const theirs = await seedParsedDocument(admin.id, ["x"]);
+    await query("UPDATE documents SET original_filename = 'admin-confidential.pdf' WHERE id = $1", [theirs.docId]);
+    const mine = await seedParsedDocument(viewer.id, ["x"]);
+    for (const d of [theirs, mine]) for (const stage of ["AI_EXTRACTION", "FINANCIAL_VALIDATION", "CROSS_DOCUMENT_VERIFICATION"] as const) await processStageJob(fakeJob({ documentId: d.docId, runId: d.runId, stage, mode: "resume" }));
+    expect(await one("SELECT 1 FROM document_comparisons WHERE $1 IN (left_document_id, right_document_id)", [mine.docId])).toBeTruthy();
+
+    const asViewer = await (await getResults(req(`/api/documents/${mine.docId}/results`, { cookie: viewer.cookie }), ctx({ id: mine.docId }))).json();
+    expect(asViewer.comparisons).toEqual([]);
+    expect(JSON.stringify(asViewer)).not.toContain("admin-confidential");
+    const asReviewer = await (await getResults(req(`/api/documents/${mine.docId}/results`, { cookie: reviewer.cookie }), ctx({ id: mine.docId }))).json();
+    expect(asReviewer.comparisons[0].other_filename).toBe("admin-confidential.pdf");
   });
 
   it("serves live dashboard figures (no mock data)", async () => {
