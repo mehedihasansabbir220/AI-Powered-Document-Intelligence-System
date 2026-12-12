@@ -20,3 +20,11 @@ def test_parse_date_never_guesses_ambiguous():
     assert parse_date("03/04/2026") is None
     assert parse_date("15 Nov 2026") == "2026-11-15"
     assert parse_date("not a date") is None
+
+
+def test_pdf_text_lookalikes_are_normalized():
+    from app.processors.pdf import clean_text
+
+    assert clean_text("Invoice No: INV­2026­0042") == "Invoice No: INV-2026-0042"
+    assert clean_text("Total − ﬁnal​") == "Total - final"
+    assert clean_text("Café €1,234.56") == "Café €1,234.56"  # real characters untouched

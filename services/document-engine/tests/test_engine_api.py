@@ -1,3 +1,4 @@
+from decimal import Decimal
 from tests import fixtures
 
 
@@ -72,6 +73,22 @@ def test_xlsx_multi_sheet_parsing(client, upload_dir):
     assert ambiguous["type"] == "string" and ambiguous["normalized"] == "03/04/2026"  # not guessed as a date
     assert third["cells"]["Total"]["normalized"] == "-50.00"
     assert third["cells"]["Net"]["type"] == "empty"
+
+
+def test_legacy_xls_parsing(client, upload_dir):
+    fixtures.xls_workbook(upload_dir / "legacy.xls")
+    meta = client.post("/validate", json={"path": "legacy.xls"}).json()
+    assert meta["valid"] and meta["detected_type"] == "xls" and meta["file_kind"] == "spreadsheet"
+    sheets = client.post("/spreadsheet/parse", json={"path": "legacy.xls"}).json()["sheets"]
+    assert [s["sheet_name"] for s in sheets] == ["Ledger", "Notes"]
+    ledger = sheets[0]
+    assert ledger["header_row"] == 3
+    assert [c["header"] for c in ledger["columns"]] == ["Invoice No", "Vendor", "Invoice Date", "Net", "VAT", "Total", "Currency"]
+    first, second = ledger["rows"]
+    assert first["row_number"] == 4 and first["cells"]["Invoice No"]["raw"] == "INV-2026-0042"
+    assert first["cells"]["Invoice Date"]["normalized"] == "2026-11-15"  # Excel serial date decoded
+    assert first["cells"]["Total"]["ref"] == "F4"
+    assert Decimal(second["cells"]["Net"]["normalized"]) == Decimal("1200.50")  # numeric cell, exact value
 
 
 def test_csv_parsing_with_semicolons(client, upload_dir):

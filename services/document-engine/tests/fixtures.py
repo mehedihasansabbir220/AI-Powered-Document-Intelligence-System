@@ -104,6 +104,26 @@ def xlsx_workbook(path: Path) -> Path:
     return path
 
 
+def xls_workbook(path: Path) -> Path:
+    """Legacy Excel 97-2003 (.xls, BIFF8) ledger, written with xlwt (test-only dependency)."""
+    import xlwt
+
+    wb = xlwt.Workbook()
+    ws = wb.add_sheet("Ledger")
+    date_style = xlwt.easyxf(num_format_str="YYYY-MM-DD")
+    ws.write(0, 0, "Legacy AP ledger - synthetic")
+    for c, h in enumerate(["Invoice No", "Vendor", "Invoice Date", "Net", "VAT", "Total", "Currency"]):
+        ws.write(2, c, h)
+    rows = [("INV-2026-0042", "Northwind Analytics Ltd", dt.date(2026, 11, 15), 3000, 300, 3300, "USD"),
+            ("INV-2026-0043", "Fabrikam Supplies", dt.date(2026, 11, 20), 1200.5, 120.05, 1320.55, "EUR")]
+    for r, row in enumerate(rows, start=3):
+        for c, v in enumerate(row):
+            ws.write(r, c, v, date_style) if isinstance(v, dt.date) else ws.write(r, c, v)
+    wb.add_sheet("Notes").write(0, 0, "no invoice columns here")
+    wb.save(str(path))
+    return path
+
+
 def csv_file(path: Path) -> Path:
     path.write_text(
         "Invoice Number;Supplier;Date;Amount;Currency\n"

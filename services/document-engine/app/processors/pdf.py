@@ -17,6 +17,21 @@ from ..models import PageResult, TextBlock
 
 log = logging.getLogger(__name__)
 
+# Text layers of real PDFs often map glyphs to look-alike code points: embedded TrueType fonts
+# frequently map the hyphen glyph to U+00AD (soft hyphen, invisible when re-rendered) and the
+# space glyph to U+00A0. Left as is, "INV-0042" becomes "INV\u00ad0042", which breaks invoice
+# numbers, amounts and search. Only these look-alikes are mapped; content is otherwise untouched.
+_LOOKALIKES = str.maketrans({
+    "\u00a0": " ", "\u2007": " ", "\u202f": " ", "\u2009": " ", "\u2002": " ", "\u2003": " ",
+    "\u00ad": "-", "\u2010": "-", "\u2011": "-", "\u2212": "-",
+    "\ufb00": "ff", "\ufb01": "fi", "\ufb02": "fl", "\ufb03": "ffi", "\ufb04": "ffl",
+    "\u200b": None, "\u200c": None, "\u200d": None, "\ufeff": None,
+})
+
+
+def clean_text(text: str) -> str:
+    return text.translate(_LOOKALIKES)
+
 
 def page_count(path: Path) -> tuple[int, bool]:
     with fitz.open(path) as doc:
@@ -32,9 +47,9 @@ def extract_pages(path: Path, start: int, end: int, extract_tables: bool = True)
         for page_number in range(start, end + 1):
             try:
                 page = doc.load_page(page_number - 1)
-                text = page.get_text("text", sort=True) or ""
+                text = clean_text(page.get_text("text", sort=True) or "")
                 blocks = [
-                    TextBlock(text=b[4].strip(), bbox=[round(b[0], 2), round(b[1], 2), round(b[2], 2), round(b[3], 2)])
+                    TextBlock(text=clean_text(b[4]).strip(), bbox=[round(b[0], 2), round(b[1], 2), round(b[2], 2), round(b[3], 2)])
                     for b in page.get_text("blocks", sort=True)
                     if b[6] == 0 and b[4].strip()
                 ]
@@ -79,7 +94,7 @@ def _attach_tables(path: Path, results: list[PageResult]) -> None:
                 try:
                     tables = page.extract_tables() or []
                     by_number[page.page_number].tables = [
-                        [[(cell.strip() if isinstance(cell, str) else cell) for cell in row] for row in table]
+                        [[(clean_text(cell).strip() if isinstance(cell, str) else cell) for cell in row] for row in table]
                         for table in tables
                         if table and len(table) > 1
                     ][:10]
