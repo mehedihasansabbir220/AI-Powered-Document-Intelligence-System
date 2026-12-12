@@ -143,8 +143,14 @@ def ocr_array(rgb: np.ndarray) -> tuple[str, float | None, list[TextBlock], dict
 
 
 def image_frame_count(path: Path) -> int:
+    """Count frames and fully decode each one: Image.open() only reads the header, so a truncated
+    or damaged image would otherwise pass validation and fail later, deep in the OCR stage."""
     with Image.open(path) as img:
-        return getattr(img, "n_frames", 1)
+        frames = 0
+        for frame in ImageSequence.Iterator(img):
+            frame.load()
+            frames += 1
+        return frames
 
 
 def load_image_frame(path: Path, page_number: int) -> np.ndarray:

@@ -99,3 +99,33 @@ def test_csv_parsing_with_semicolons(client, upload_dir):
     assert row["cells"]["Amount"]["normalized"] == "1234.56"
     assert row["cells"]["Date"]["normalized"] == "2026-11-15"
     assert sheet["rows"][1]["row_number"] == 4
+
+
+def test_corrupted_and_protected_files_are_rejected_cleanly(client, upload_dir):
+    """Damaged files must come back as valid=False with a reason, never crash the engine."""
+    import io
+
+    import fitz
+    from PIL import Image
+
+    good = fixtures.digital_pdf(upload_dir / "good.pdf", pages=4).read_bytes()
+    (upload_dir / "truncated.pdf").write_bytes(good[: len(good) // 3])            # valid header, cut off
+    (upload_dir / "garbage.pdf").write_bytes(b"%PDF-1.7\n" + bytes(range(256)) * 8)  # header only
+    doc = fitz.open(upload_dir / "good.pdf")
+    doc.save(upload_dir / "locked.pdf", encryption=fitz.PDF_ENCRYPT_AES_256, user_pw="secret", owner_pw="secret")
+    doc.close()
+    fixtures.xlsx_workbook(upload_dir / "ok.xlsx")
+    xlsx = (upload_dir / "ok.xlsx").read_bytes()
+    (upload_dir / "broken.xlsx").write_bytes(xlsx[:200])                           # zip header, broken archive
+    buf = io.BytesIO()
+    Image.new("RGB", (400, 300), "white").save(buf, format="PNG")
+    (upload_dir / "truncated.png").write_bytes(buf.getvalue()[:60])                # PNG header, no image data
+
+    results = {name: client.post("/validate", json={"path": name}) for name in
+               ["truncated.pdf", "garbage.pdf", "locked.pdf", "broken.xlsx", "truncated.png"]}
+    for name, res in results.items():
+        assert res.status_code == 200, name
+        body = res.json()
+        assert body["valid"] is False, (name, body)
+        assert body["reason"], name
+    assert results["locked.pdf"].json()["encrypted"] is True
