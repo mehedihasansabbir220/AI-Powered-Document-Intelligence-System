@@ -12,6 +12,8 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Lets a production build be verified (NEXT_DIST_DIR=.next-verify next build) while `next dev` uses .next.
+  distDir: process.env.NEXT_DIST_DIR || ".next",
   serverExternalPackages: ["bullmq", "ioredis", "pg"],
   experimental: { serverActions: { bodySizeLimit: "2mb" } },
   async headers() {

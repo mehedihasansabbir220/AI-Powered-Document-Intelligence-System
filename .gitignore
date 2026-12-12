@@ -23,3 +23,4 @@ data/
 eval/dataset/
 eval/dataset-large/
 eval/dataset-*/
+.next-verify/
