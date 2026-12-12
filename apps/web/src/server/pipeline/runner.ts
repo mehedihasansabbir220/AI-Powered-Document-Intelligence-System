@@ -83,6 +83,9 @@ export async function processStageJob(job: Job<StageJobData>): Promise<void> {
     );
     await audit({ documentId, eventType: `stage.${outcome.status}`, stage, message: outcome.message ?? `${stage} ${outcome.status}` });
 
+    // A newer run (reprocess) or a cancellation took over while this stage ran: leave the document alone.
+    if (!(await isCurrentRun(documentId, runId))) return;
+
     if (outcome.halt || stage === "COMPLETION") {
       const status = outcome.documentStatus ?? "completed";
       await query(

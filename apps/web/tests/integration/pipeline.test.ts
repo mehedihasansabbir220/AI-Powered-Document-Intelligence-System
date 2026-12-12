@@ -148,6 +148,26 @@ describe("pipeline: extraction -> validation -> verification -> completion", () 
     expect(stored!.discount).toBe("10.0000"); // printed as "-10.00", stored as the amount deducted
   });
 
+  it("stops AI extraction between requests when the run is cancelled, without touching the document", async () => {
+    const pages = Array.from({ length: 30 }, (_, i) => `page ${i + 1} text`);
+    const { docId, runId } = await seedParsedDocument(owner.id, pages);
+    const calls: unknown[] = [];
+    const provider = {
+      name: "stub", model: "stub-model",
+      async extractInvoices(p: ExtractionPage[]) {
+        calls.push(p);
+        // cancel the run while the first request is in flight
+        await query(`UPDATE documents SET status = 'failed', metadata = metadata || '{"current_run_id": "cancelled"}'::jsonb WHERE id = $1`, [docId]);
+        return { result: { invoices: [] }, rawResponse: {}, model: "stub-model", promptVersion: "t", attempts: 1 };
+      },
+    };
+    setExtractionProviderFactory(() => provider);
+    await runStages(docId, runId, ["AI_EXTRACTION"]);
+    expect(calls).toHaveLength(1); // 30 pages = 5 requests; only the first was sent
+    const doc = await one<{ status: string }>("SELECT status FROM documents WHERE id = $1", [docId]);
+    expect(doc!.status).toBe("failed");
+  });
+
   it("maps spreadsheet ledgers deterministically and reconciles PDF vs Excel", async () => {
     setExtractionProviderFactory(() => { throw new Error("AI must not be called for spreadsheets"); });
     const ledger = await seedLedger(owner.id, [

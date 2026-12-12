@@ -346,6 +346,9 @@ async function aiExtraction(ctx: StageContext, providerFactory: () => InvoiceExt
   for (const c of chunks) {
     const key = `${c[0].page_number}-${c[c.length - 1].page_number}`;
     if (!checkpoint.chunks[key]) {
+      // Stop spending free-tier quota as soon as this run is superseded (reprocess) or cancelled.
+      const run = await one<{ run: string | null }>("SELECT metadata->>'current_run_id' AS run FROM documents WHERE id = $1", [doc.id]);
+      if (run?.run !== ctx.data.runId) return { status: "skipped", message: "run superseded or cancelled; extraction stopped", halt: true };
       const out = await provider.extractInvoices(c, ctx.signal);
       checkpoint.chunks[key] = { invoices: out.result.invoices, model: out.model, prompt_version: out.promptVersion, raw: out.rawResponse };
       // Persist after every chunk so a quota stop resumes where it left off.
