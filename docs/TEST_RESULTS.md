@@ -5,11 +5,11 @@ Run on 12 December 2026, Apple M2 / 16 GB, Node 22, Python 3.12, Postgres 16 + R
 | Suite | Command | Result | Time |
 |---|---|---|---|
 | TypeScript unit tests | `pnpm test:web` | **29 / 29 passed** (5 files) | 0.9 s |
-| API + pipeline integration tests (real Postgres and Redis) | `pnpm test:integration` | **25 / 25 passed** (2 files) | 2.3 s |
+| API + pipeline integration tests (real Postgres and Redis) | `pnpm test:integration` | **26 / 26 passed** (2 files) | 2.3 s |
 | Document engine tests, including real PaddleOCR | `pnpm test:engine` | **21 / 21 passed** | 26.2 s |
 | Type check | `pnpm typecheck` | passed | |
 | Production build | `pnpm build:web` | passed | |
-| **Total** | | **75 / 75 passed** | |
+| **Total** | | **76 / 76 passed** | |
 
 The Gemini API is never called by the test suites: the provider is tested against a mocked HTTP layer,
 and the pipeline tests use a scripted extraction provider. Real Gemini calls are made only by the
@@ -64,7 +64,7 @@ duplicates.test.ts  normalizes supplier and invoice number
                     never keys incomplete invoices
 ```
 
-### Integration tests (25)
+### Integration tests (26)
 
 ```text
 api.test.ts
@@ -79,6 +79,7 @@ api.test.ts
   corrections       records field corrections, re-validates and audits
                     validates input, enforces optimistic concurrency and blocks approval with open errors
                     hides raw model output from viewers
+                    does not report a conflict after a refused approval or a background re-check
   verification      compares a PDF against a ledger on demand
   and search        searches by keyword and natural-language filters with source references
                     never reveals another user's document through an automatic comparison

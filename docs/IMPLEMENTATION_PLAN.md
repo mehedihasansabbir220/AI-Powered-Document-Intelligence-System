@@ -51,7 +51,7 @@ means an automated test or a measured run, never inspection alone.
 | Item | Status | Verified by |
 |---|---|---|
 | Unit tests (TypeScript 29, Python 20 including 8 real-OCR tests) | Done | `pnpm test`, `pnpm test:engine` |
-| Integration tests against real Postgres + Redis (25) | Done | `pnpm test:integration` |
+| Integration tests against real Postgres + Redis (26) | Done | `pnpm test:integration` |
 | Labeled synthetic dataset generator and scoring harness | Done | `pnpm eval:generate`, `pnpm eval` |
 | Measured evaluation report | Done | `docs/EVALUATION_REPORT.md` |
 | Documentation set | Done | This folder |

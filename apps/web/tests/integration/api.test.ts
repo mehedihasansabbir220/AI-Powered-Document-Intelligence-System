@@ -15,6 +15,7 @@ import { POST as compare } from "@/app/api/verification/compare/route";
 import { GET as dashboard } from "@/app/api/dashboard/route";
 import { one, pool, query } from "@/server/db";
 import { setExtractionProviderFactory } from "@/server/pipeline/processors";
+import { revalidateInvoice } from "@/server/validation/service";
 import { processStageJob } from "@/server/pipeline/runner";
 import { pipelineQueue } from "@/server/queue";
 import { redis } from "@/server/redis";
@@ -202,6 +203,20 @@ describe("manual corrections", () => {
     expect(approve.status).toBe(422);
     const viewerPatch = await patchInvoice(req(`/api/invoices/${inv.id}`, { method: "PATCH", cookie: viewer.cookie, json: { total: "1" } }), ctx({ id: inv.id }));
     expect(viewerPatch.status).toBe(403);
+  });
+
+  it("does not report a conflict after a refused approval or a background re-check", async () => {
+    const inv = await extractedInvoice(999);
+    const version = async () => (await (await getInvoice(req(`/api/invoices/${inv.id}`, { cookie: reviewer.cookie }), ctx({ id: inv.id }))).json()).invoice.updated_at;
+    // A re-check that changes nothing must not change the version.
+    const before = await version();
+    await revalidateInvoice(inv.id);
+    expect(await version()).toBe(before);
+    // Approval refused (422) after saving: with the reloaded version the next save succeeds.
+    const refused = await patchInvoice(req(`/api/invoices/${inv.id}`, { method: "PATCH", cookie: reviewer.cookie, json: { review_status: "approved", expected_updated_at: before } }), ctx({ id: inv.id }));
+    expect(refused.status).toBe(422);
+    const retry = await patchInvoice(req(`/api/invoices/${inv.id}`, { method: "PATCH", cookie: reviewer.cookie, json: { review_status: "approved", reason: "checked with supplier", expected_updated_at: await version() } }), ctx({ id: inv.id }));
+    expect(retry.status).toBe(200);
   });
 
   it("hides raw model output from viewers", async () => {

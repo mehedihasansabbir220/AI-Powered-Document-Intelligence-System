@@ -12,7 +12,7 @@ searchable — through a REST API and a web interface.
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL_+_pgvector-4169E1?logo=postgresql&logoColor=fff)
 ![Redis](https://img.shields.io/badge/Redis_+_BullMQ-DC382D?logo=redis&logoColor=fff)
 ![Gemini](https://img.shields.io/badge/Gemini-free_tier-8E75B2?logo=googlegemini&logoColor=fff)
-![Tests](https://img.shields.io/badge/tests-75_passing-2ea44f)
+![Tests](https://img.shields.io/badge/tests-76_passing-2ea44f)
 
 ---
 
@@ -53,7 +53,7 @@ PDFs, an Excel ledger, and deliberately planted errors). Model: `gemini-3.5-flas
 | 1,000-page PDF: parsing / OCR of 50 scanned pages | **23 s / 5 min** |
 
 How these were measured, the full per-field tables, what went wrong along the way and the limitations:
-**[Evaluation report](docs/EVALUATION_REPORT.md)**. Test suite: **[75 automated tests, all passing](docs/TEST_RESULTS.md)**.
+**[Evaluation report](docs/EVALUATION_REPORT.md)**. Test suite: **[76 automated tests, all passing](docs/TEST_RESULTS.md)**.
 
 ## Architecture
 
@@ -260,7 +260,7 @@ docs/                      architecture, schema, API, decisions, prompts, evalua
 | [Technical decisions](docs/TECHNICAL_DECISIONS.md) | Choices, reasons and trade-offs |
 | [AI prompts](docs/AI_PROMPTS.md) | Extraction prompt, schema, version history |
 | [Evaluation report](docs/EVALUATION_REPORT.md) | Measured metrics and limitations |
-| [Test results](docs/TEST_RESULTS.md) | All 75 tests and what they cover |
+| [Test results](docs/TEST_RESULTS.md) | All 76 tests and what they cover |
 | [Implementation plan](docs/IMPLEMENTATION_PLAN.md) | Phases and verification status |
 | [Demo walkthrough](docs/DEMO_WALKTHROUGH.md) | Script for a 12-minute demo |
 | [AI-assisted development](docs/AI_ASSISTED_DEVELOPMENT.md) | Disclosure |

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { use, useEffect, useState } from "react";
 import { DocumentPreview } from "@/components/DocumentPreview";
 import { Badge, Card, ErrorNote, Loading, PageHeader, StatusBadge } from "@/components/ui";
-import { api, useApi } from "@/lib/api";
+import { api, ApiError, useApi } from "@/lib/api";
 import { dateTime, money } from "@/lib/format";
 
 type Val = string | null;
@@ -72,8 +72,19 @@ export default function InvoiceReviewPage({ params }: { params: Promise<{ id: st
       setNotice(res.changes ? `Saved ${res.changes} correction(s); validation re-run.` : review_status ? `Marked as ${review_status.replace("_", " ")}.` : "No changes.");
     } catch (e) {
       setSaveError(e as Error);
+      // A 422 means the corrections WERE saved (only approval was refused): load the new version,
+      // otherwise the next save would be rejected as a conflict. The reason text is kept.
+      if (e instanceof ApiError && e.status === 422 && e.code === "unresolved_errors") await reloadInvoice();
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function reloadInvoice() {
+    try {
+      setData(await api<{ invoice: Invoice }>(`/api/invoices/${id}`));
+    } catch (e) {
+      setSaveError(e as Error);
     }
   }
 
@@ -186,6 +197,11 @@ export default function InvoiceReviewPage({ params }: { params: Promise<{ id: st
           <Card title="Review">
             <textarea className="input mb-3" rows={2} placeholder="Reason / note (recorded in the audit trail)" value={reason} onChange={(e) => setReason(e.target.value)} />
             <ErrorNote error={saveError} />
+            {saveError instanceof ApiError && saveError.status === 409 && (
+              <button className="btn-secondary mb-2" onClick={async () => { await reloadInvoice(); setSaveError(null); setNotice("Reloaded the latest version. Re-apply any edits that were not saved."); }}>
+                Reload latest version
+              </button>
+            )}
             {notice && <p className="mb-2 text-sm text-emerald-700">{notice}</p>}
             <div className="flex flex-wrap gap-2">
               <button className="btn-primary" disabled={saving} onClick={() => save()}>Save corrections</button>
