@@ -1,9 +1,21 @@
+# Python 3.12 is required: paddlepaddle 2.6.x publishes wheels for CPython 3.8-3.12 only.
 fastapi==0.115.6
 uvicorn[standard]==0.34.0
 pydantic==2.10.4
 pymupdf==1.25.1
+pdfplumber==0.11.11
 pandas==2.2.3
 openpyxl==3.1.5
+xlrd==2.0.2
+Pillow==13.0.0
 paddleocr==2.9.1
 paddlepaddle==2.6.2
+# paddle 2.6 imports setuptools at runtime; Python 3.12 venvs no longer bundle it.
+setuptools==79.0.1
+# Local, open-source embeddings (ONNX, CPU). No paid embedding API.
+fastembed==0.9.1
 python-multipart==0.0.20
+
+# test
+pytest==9.2.0
+httpx==0.29.0
