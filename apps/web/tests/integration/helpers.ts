@@ -7,7 +7,17 @@ import type { StageJobData } from "@/server/pipeline/stages";
 
 export type Role = "admin" | "reviewer" | "viewer";
 
+let verified = false;
+/** Hard guard: integration tests must never touch the development database. */
+async function assertTestDatabase(): Promise<void> {
+  if (verified) return;
+  const db = (await one<{ db: string }>("SELECT current_database() AS db"))!.db;
+  if (db !== "documind_test") throw new Error(`Refusing to run integration tests against database "${db}"`);
+  verified = true;
+}
+
 export async function makeUser(role: Role): Promise<{ id: string; cookie: string }> {
+  await assertTestDatabase();
   const email = `${role}-${crypto.randomUUID()}@test.local`;
   const user = await one<{ id: string }>(
     "INSERT INTO users (email, display_name, password_hash, role) VALUES ($1,$2,$3,$4) RETURNING id",

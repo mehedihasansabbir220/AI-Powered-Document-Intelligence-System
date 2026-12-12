@@ -5,7 +5,7 @@ import type { ExtractedInvoice } from "../ai/schema";
 import { one, query, transaction } from "../db";
 import { engine, type EnginePage } from "../engineClient";
 import { env } from "../env";
-import { revalidateInvoice } from "../validation/service";
+import { relatedInvoiceIds, revalidateInvoice, withValidationLock } from "../validation/service";
 import { normalizeCurrency, normalizeInvoiceNumber, normalizeSupplier } from "../validation/normalize";
 import { runComparison } from "../verification/service";
 import { sheetsToLedger } from "./ledger";
@@ -396,13 +396,18 @@ async function aiExtraction(ctx: StageContext, providerFactory: () => InvoiceExt
 // ---------------------------------------------------------------------------
 async function financialValidation(ctx: StageContext): Promise<StageOutcome> {
   const invoices = await query<{ id: string }>("SELECT id FROM invoices WHERE document_id = $1 ORDER BY source_index", [ctx.doc.id]);
-  let flagged = 0;
-  for (const [i, inv] of invoices.entries()) {
-    const { reviewStatus } = await revalidateInvoice(inv.id);
-    if (reviewStatus === "needs_review") flagged++;
-    await ctx.progress(((i + 1) / invoices.length) * 100);
-  }
-  return { status: "completed", message: `${invoices.length} invoice(s) validated, ${flagged} need review` };
+  return withValidationLock(async () => {
+    let flagged = 0;
+    for (const [i, inv] of invoices.entries()) {
+      const { reviewStatus } = await revalidateInvoice(inv.id);
+      if (reviewStatus === "needs_review") flagged++;
+      await ctx.progress(((i + 1) / invoices.length) * 100);
+    }
+    // Re-check related invoices in other documents so duplicate flags are order-independent.
+    const related = await relatedInvoiceIds(invoices.map((i) => i.id));
+    for (const id of related) await revalidateInvoice(id);
+    return { status: "completed", message: `${invoices.length} invoice(s) validated, ${flagged} need review; ${related.length} related invoice(s) re-checked` };
+  });
 }
 
 // ---------------------------------------------------------------------------

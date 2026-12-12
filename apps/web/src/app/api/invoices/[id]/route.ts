@@ -6,7 +6,7 @@ import { HttpError, notFound, parseJson, route, uuidParam } from "@/server/http"
 import { getAccessibleDocument } from "@/server/repos/documents";
 import { listInvoices } from "@/server/repos/invoices";
 import { normalizeInvoiceNumber, normalizeSupplier } from "@/server/validation/normalize";
-import { revalidateInvoice } from "@/server/validation/service";
+import { relatedInvoiceIds, revalidateInvoice, withValidationLock } from "@/server/validation/service";
 
 async function loadInvoice(user: Parameters<typeof getAccessibleDocument>[0], id: string, includeRaw: boolean) {
   const row = await one<{ document_id: string }>("SELECT document_id FROM invoices WHERE id = $1", [id]);
@@ -121,7 +121,11 @@ export const PATCH = route<{ id: string }>({ role: "reviewer" }, async (req, { u
     }
   });
 
-  const { reviewStatus } = await revalidateInvoice(id);
+  const { reviewStatus } = await withValidationLock(async () => {
+    const result = await revalidateInvoice(id);
+    for (const related of await relatedInvoiceIds([id])) await revalidateInvoice(related);
+    return result;
+  });
   if (body.review_status) {
     if (body.review_status === "approved") {
       const open = await one<{ n: number }>(

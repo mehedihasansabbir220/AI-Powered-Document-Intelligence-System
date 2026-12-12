@@ -104,6 +104,33 @@ describe("pipeline: extraction -> validation -> verification -> completion", () 
     expect(rules.map((r) => r.rule_code)).not.toContain("DUPLICATE_INVOICE");
   });
 
+  it("flags duplicates independently of the order documents finish validation (regression)", async () => {
+    // Reproduces the end-to-end race: all three are extracted first, then validated in the worst order.
+    const mk = async (o: Partial<ExtractedInvoice>) => {
+      setExtractionProviderFactory(() => stubProvider([() => [invoice({ invoice_number: "RACE-1", line_items: [], ...o })]]));
+      const d = await seedParsedDocument(owner.id, ["x"]);
+      await runStages(d.docId, d.runId, ["AI_EXTRACTION"]);
+      return d;
+    };
+    const original = await mk({});                       // created first
+    const variant = await mk({ tax: 350, total: 3350 }); // same number, different amounts
+    const copy = await mk({});                           // exact copy of the original
+    await runStages(variant.docId, variant.runId, ["FINANCIAL_VALIDATION"]);
+    await runStages(copy.docId, copy.runId, ["FINANCIAL_VALIDATION"]);
+    await runStages(original.docId, original.runId, ["FINANCIAL_VALIDATION"]);
+
+    const rulesFor = async (docId: string) =>
+      (await query<{ rule_code: string }>("SELECT v.rule_code FROM validation_errors v JOIN invoices i ON i.id = v.invoice_id WHERE i.document_id = $1 AND NOT v.is_resolved", [docId])).map((r) => r.rule_code);
+    const dupOf = async (docId: string) => (await one<{ d: string | null }>("SELECT duplicate_of_invoice_id AS d FROM invoices WHERE document_id = $1", [docId]))!.d;
+    const originalId = (await one<{ id: string }>("SELECT id FROM invoices WHERE document_id = $1", [original.docId]))!.id;
+
+    expect(await dupOf(copy.docId)).toBe(originalId);           // the later exact copy is the duplicate
+    expect(await dupOf(original.docId)).toBeNull();             // the earliest stays the original
+    expect(await rulesFor(original.docId)).not.toContain("DUPLICATE_INVOICE");
+    expect(await rulesFor(copy.docId)).toContain("DUPLICATE_INVOICE");
+    expect(await rulesFor(variant.docId)).toContain("POSSIBLE_DUPLICATE"); // validated first, still flagged
+  });
+
   it("maps spreadsheet ledgers deterministically and reconciles PDF vs Excel", async () => {
     setExtractionProviderFactory(() => { throw new Error("AI must not be called for spreadsheets"); });
     const ledger = await seedLedger(owner.id, [
@@ -126,7 +153,7 @@ describe("pipeline: extraction -> validation -> verification -> completion", () 
     const diffs = await query<{ field: string; status: string; difference: string; right_source: { sheet: string; row: number } }>(
       "SELECT field, status, difference, right_source FROM comparison_discrepancies WHERE comparison_id = $1 AND status <> 'match'", [cmp!.id],
     );
-    expect(diffs).toContainEqual(expect.objectContaining({ field: "total", status: "mismatch", difference: "20.00", right_source: { pages: [], sheet: "Ledger", row: 2 } }));
+    expect(diffs).toContainEqual(expect.objectContaining({ field: "total", status: "mismatch", difference: "20.0000", right_source: { pages: [], sheet: "Ledger", row: 2 } }));
     expect(diffs).toContainEqual(expect.objectContaining({ field: "tax", status: "mismatch" }));
   });
 });

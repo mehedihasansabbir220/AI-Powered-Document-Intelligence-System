@@ -1,4 +1,4 @@
-import { one, query, transaction } from "../db";
+import { one, pool, query, transaction } from "../db";
 import { env } from "../env";
 import { duplicateKey } from "./duplicates";
 import { requiresReview, validateInvoice, type ValidationIssue } from "./financial";
@@ -25,11 +25,21 @@ export async function revalidateInvoice(invoiceId: string, opts: { preserveRevie
   const key = duplicateKey(inv);
   let duplicateOf: string | null = null;
   if (key) {
-    const dup = await one<{ id: string; document_id: string }>(
-      `SELECT id, document_id FROM invoices WHERE duplicate_key = $1 AND document_id <> $2 AND source_kind = $3 AND id <> $4
-        ORDER BY created_at LIMIT 1`,
-      [key, inv.document_id, inv.source_kind, inv.id],
+    // The original is the invoice from the earliest-uploaded document (then position in the
+    // document). This is stable across reprocessing, unlike invoice row timestamps. Keys of other
+    // invoices are recomputed (not read from storage) so the outcome does not depend on the
+    // order in which documents finish processing.
+    const candidates = await query<InvoiceRow>(
+      `SELECT o.* FROM invoices o
+         JOIN documents od ON od.id = o.document_id
+         JOIN invoices me ON me.id = $5
+         JOIN documents md ON md.id = me.document_id
+        WHERE o.invoice_number_normalized = $1 AND o.supplier_normalized = $2 AND o.document_id <> $3 AND o.source_kind = $4
+          AND (od.created_at, o.source_index, o.id) < (md.created_at, me.source_index, me.id)
+        ORDER BY od.created_at, o.source_index, o.id`,
+      [inv.invoice_number_normalized, inv.supplier_normalized, inv.document_id, inv.source_kind, inv.id],
     );
+    const dup = candidates.find((c) => duplicateKey(c) === key);
     if (dup) {
       duplicateOf = dup.id;
       issues.push({ rule_code: "DUPLICATE_INVOICE", severity: "error", field: "invoice_number", message: "Exact duplicate of an invoice in another document (supplier, number, date, currency and total match)", actual_value: dup.document_id });
@@ -72,4 +82,34 @@ export async function revalidateInvoice(invoiceId: string, opts: { preserveRevie
   });
   const after = await one<{ review_status: string }>("SELECT review_status FROM invoices WHERE id = $1", [inv.id]);
   return { issues, reviewStatus: after!.review_status };
+}
+
+/** Invoices in other documents that share supplier + invoice number (potential duplicates). */
+export async function relatedInvoiceIds(invoiceIds: string[]): Promise<string[]> {
+  if (!invoiceIds.length) return [];
+  const rows = await query<{ id: string }>(
+    `SELECT DISTINCT o.id FROM invoices i
+       JOIN invoices o ON o.invoice_number_normalized = i.invoice_number_normalized
+                      AND o.supplier_normalized = i.supplier_normalized
+                      AND o.source_kind = i.source_kind
+                      AND o.document_id <> i.document_id
+      WHERE i.id = ANY($1::uuid[]) AND i.invoice_number_normalized IS NOT NULL AND i.supplier_normalized IS NOT NULL`,
+    [invoiceIds],
+  );
+  return rows.map((r) => r.id).filter((id) => !invoiceIds.includes(id));
+}
+
+/**
+ * Serializes duplicate-sensitive validation across workers with a Postgres advisory lock,
+ * so two documents finishing at the same moment cannot both miss each other.
+ */
+export async function withValidationLock<T>(fn: () => Promise<T>): Promise<T> {
+  const client = await pool().connect();
+  try {
+    await client.query("SELECT pg_advisory_lock(hashtext('documind:financial_validation'))");
+    return await fn();
+  } finally {
+    await client.query("SELECT pg_advisory_unlock(hashtext('documind:financial_validation'))").catch(() => undefined);
+    client.release();
+  }
 }
