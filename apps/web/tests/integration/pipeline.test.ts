@@ -131,6 +131,23 @@ describe("pipeline: extraction -> validation -> verification -> completion", () 
     expect(await rulesFor(variant.docId)).toContain("POSSIBLE_DUPLICATE"); // validated first, still flagged
   });
 
+  it("does not flag the original as a possible duplicate when only an exact later copy exists; stores discounts positive", async () => {
+    const mk = async () => {
+      setExtractionProviderFactory(() => stubProvider([() => [invoice({ invoice_number: "ORIG-1", line_items: [], subtotal: 100, discount: -10, tax: 9, total: 99 })]]));
+      const d = await seedParsedDocument(owner.id, ["x"]);
+      await runStages(d.docId, d.runId, ["AI_EXTRACTION", "FINANCIAL_VALIDATION"]);
+      return d;
+    };
+    const original = await mk();
+    const copy = await mk();
+    const rulesFor = async (docId: string) =>
+      (await query<{ rule_code: string }>("SELECT v.rule_code FROM validation_errors v JOIN invoices i ON i.id = v.invoice_id WHERE i.document_id = $1 AND NOT v.is_resolved", [docId])).map((r) => r.rule_code);
+    expect(await rulesFor(original.docId)).toEqual([]);
+    expect(await rulesFor(copy.docId)).toEqual(["DUPLICATE_INVOICE"]);
+    const stored = await one<{ discount: string }>("SELECT discount FROM invoices WHERE document_id = $1", [original.docId]);
+    expect(stored!.discount).toBe("10.0000"); // printed as "-10.00", stored as the amount deducted
+  });
+
   it("maps spreadsheet ledgers deterministically and reconciles PDF vs Excel", async () => {
     setExtractionProviderFactory(() => { throw new Error("AI must not be called for spreadsheets"); });
     const ledger = await seedLedger(owner.id, [

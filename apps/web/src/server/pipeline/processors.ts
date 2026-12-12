@@ -294,6 +294,8 @@ export function mergeInvoices(list: ExtractedInvoice[]): ExtractedInvoice[] {
 }
 
 const money = (v: number | null) => (v === null || v === undefined ? null : new Decimal(v.toString()).toFixed(4));
+/** A discount is the amount deducted; documents print it as "-59.00", "(59.00)" or "59.00". Store it positive. */
+const discountMoney = (v: number | null) => (v === null || v === undefined ? null : new Decimal(v.toString()).abs().toFixed(4));
 
 async function aiExtraction(ctx: StageContext, providerFactory: () => InvoiceExtractionProvider = createExtractionProvider): Promise<StageOutcome> {
   const { doc } = ctx;
@@ -374,7 +376,7 @@ async function aiExtraction(ctx: StageContext, providerFactory: () => InvoiceExt
          VALUES ($1,'document',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17::jsonb,$18::jsonb,$19,$20,$21::jsonb,$22,$23::jsonb)
          RETURNING id`,
         [doc.id, index, inv.source_pages, inv.invoice_number, normalizeInvoiceNumber(inv.invoice_number), inv.invoice_date,
-          inv.supplier_name, normalizeSupplier(inv.supplier_name), inv.customer_name, money(inv.subtotal), money(inv.tax), money(inv.discount),
+          inv.supplier_name, normalizeSupplier(inv.supplier_name), inv.customer_name, money(inv.subtotal), money(inv.tax), discountMoney(inv.discount),
           money(inv.shipping), money(inv.other_charges), money(inv.total), currency, JSON.stringify(confidence), JSON.stringify(evidence),
           inv.missing_fields, inv.currency && !currency ? [...inv.uncertain_fields, "currency"] : inv.uncertain_fields,
           JSON.stringify(inv.conflicts), model, JSON.stringify({ invoice: inv, chunks: ordered.map(([k, v]) => ({ pages: k, prompt_version: v.prompt_version, response: v.raw })) })],

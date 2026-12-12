@@ -47,10 +47,14 @@ export async function revalidateInvoice(invoiceId: string, opts: { preserveRevie
   }
   if (!duplicateOf && inv.invoice_number_normalized && inv.supplier_normalized) {
     // Similar (not exact) duplicates are flagged for review, never rejected automatically.
-    const similar = await one<{ document_id: string }>(
-      `SELECT document_id FROM invoices WHERE invoice_number_normalized = $1 AND supplier_normalized = $2 AND document_id <> $3 AND source_kind = $4 LIMIT 1`,
+    // Later exact copies of this invoice are excluded: they carry DUPLICATE_INVOICE themselves,
+    // and the original should not be sent for review a second time because a copy exists.
+    const others = await query<InvoiceRow>(
+      `SELECT * FROM invoices WHERE invoice_number_normalized = $1 AND supplier_normalized = $2 AND document_id <> $3 AND source_kind = $4
+        ORDER BY created_at`,
       [inv.invoice_number_normalized, inv.supplier_normalized, inv.document_id, inv.source_kind],
     );
+    const similar = others.find((o) => !key || duplicateKey(o) !== key);
     if (similar) issues.push({ rule_code: "POSSIBLE_DUPLICATE", severity: "warning", field: "invoice_number", message: "Another invoice from this supplier has the same number but different details", actual_value: similar.document_id });
   }
 
