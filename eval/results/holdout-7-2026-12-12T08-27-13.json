@@ -1,0 +1,336 @@
+{
+  "dataset": {
+    "name": "holdout-7",
+    "seed": 7,
+    "documents": 29,
+    "pages": 35,
+    "labeled_invoices": 38
+  },
+  "environment": {
+    "date": "2026-12-12T08:27:13.402Z",
+    "machine": "Apple M2, 8 cores, 16 GB RAM",
+    "os": "Darwin 27.2.0",
+    "node": "v22.23.2",
+    "model": "gemini-3.5-flash-lite",
+    "free_tier_only": true,
+    "min_interval_ms": 4000,
+    "pages_per_request": 6,
+    "worker_concurrency": 2,
+    "page_batch_size": 25,
+    "ocr": "PaddleOCR 3.3.3 (PP-OCRv5 mobile det/rec, CPU)",
+    "embeddings": "BAAI/bge-small-en-v1.5 (local, fastembed)"
+  },
+  "processing": {
+    "wall_clock_ms": 127066,
+    "statuses": {
+      "completed": 20,
+      "needs_review": 9
+    },
+    "success_rate": 1,
+    "pages_per_minute": 16.526844317126532,
+    "doc_ms_median": 112000,
+    "doc_ms_p95": 123000,
+    "stage_ms_median": {
+      "DOCUMENT_UPLOAD": 0,
+      "DOCUMENT_VALIDATION": 0,
+      "OCR_PROCESSING": 8000,
+      "DOCUMENT_PARSING": 0,
+      "AI_EXTRACTION": 4000,
+      "FINANCIAL_VALIDATION": 0,
+      "EMBEDDING_GENERATION": 0,
+      "CROSS_DOCUMENT_VERIFICATION": 0,
+      "INDEXING": 0,
+      "COMPLETION": 0
+    },
+    "gemini_requests": 28,
+    "ocr_pages": 15,
+    "retried_jobs": 5,
+    "failed_jobs": [],
+    "upload_ms_median": 28.50866700000006
+  },
+  "extraction": {
+    "invoice_recall": 1,
+    "invoice_precision": 1,
+    "extracted": 38,
+    "field_accuracy": 0.9974619289340102,
+    "exact_match_rate": 0.9736842105263158,
+    "hallucinated_values": 0,
+    "null_labeled_fields": 91,
+    "fields": {
+      "invoice_number": {
+        "correct": 38,
+        "total": 38,
+        "hallucinated": 0,
+        "omitted": 0,
+        "wrong": 0
+      },
+      "invoice_date": {
+        "correct": 38,
+        "total": 38,
+        "hallucinated": 0,
+        "omitted": 0,
+        "wrong": 0
+      },
+      "supplier_name": {
+        "correct": 38,
+        "total": 38,
+        "hallucinated": 0,
+        "omitted": 0,
+        "wrong": 0
+      },
+      "customer_name": {
+        "correct": 32,
+        "total": 32,
+        "hallucinated": 0,
+        "omitted": 0,
+        "wrong": 0
+      },
+      "subtotal": {
+        "correct": 38,
+        "total": 38,
+        "hallucinated": 0,
+        "omitted": 0,
+        "wrong": 0
+      },
+      "tax": {
+        "correct": 38,
+        "total": 38,
+        "hallucinated": 0,
+        "omitted": 0,
+        "wrong": 0
+      },
+      "discount": {
+        "correct": 32,
+        "total": 32,
+        "hallucinated": 0,
+        "omitted": 0,
+        "wrong": 0
+      },
+      "shipping": {
+        "correct": 32,
+        "total": 32,
+        "hallucinated": 0,
+        "omitted": 0,
+        "wrong": 0
+      },
+      "other_charges": {
+        "correct": 32,
+        "total": 32,
+        "hallucinated": 0,
+        "omitted": 0,
+        "wrong": 0
+      },
+      "total": {
+        "correct": 38,
+        "total": 38,
+        "hallucinated": 0,
+        "omitted": 0,
+        "wrong": 0
+      },
+      "currency": {
+        "correct": 37,
+        "total": 38,
+        "hallucinated": 0,
+        "omitted": 1,
+        "wrong": 0
+      }
+    },
+    "by_kind": {
+      "digital": {
+        "invoices": 15,
+        "exact": 15,
+        "fieldsCorrect": 165,
+        "fields": 165,
+        "found": 15
+      },
+      "scanned": {
+        "invoices": 7,
+        "exact": 7,
+        "fieldsCorrect": 77,
+        "fields": 77,
+        "found": 7
+      },
+      "image": {
+        "invoices": 4,
+        "exact": 4,
+        "fieldsCorrect": 44,
+        "fields": 44,
+        "found": 4
+      },
+      "multi_digital": {
+        "invoices": 3,
+        "exact": 3,
+        "fieldsCorrect": 33,
+        "fields": 33,
+        "found": 3
+      },
+      "multi_scanned": {
+        "invoices": 3,
+        "exact": 2,
+        "fieldsCorrect": 32,
+        "fields": 33,
+        "found": 3
+      },
+      "ledger": {
+        "invoices": 6,
+        "exact": 6,
+        "fieldsCorrect": 42,
+        "fields": 42,
+        "found": 6
+      }
+    },
+    "line_item_recall": 0.9861111111111112
+  },
+  "validation": {
+    "tp": 7,
+    "fp": 1,
+    "fn": 0,
+    "precision": 0.875,
+    "recall": 1,
+    "by_rule": {
+      "TOTAL_MISMATCH": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0
+      },
+      "MISSING_INVOICE_NUMBER": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 0
+      },
+      "MISSING_DATE": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 0
+      },
+      "MISSING_CURRENCY": {
+        "tp": 1,
+        "fp": 1,
+        "fn": 0
+      },
+      "FUTURE_DATE": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 0
+      },
+      "DUPLICATE_INVOICE": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 0
+      }
+    },
+    "untracked_rules_fired": {
+      "LINE_ITEM_MISMATCH": 1
+    }
+  },
+  "reconciliation": {
+    "correct": 6,
+    "total": 6,
+    "pairs": [
+      {
+        "document": "digital-02.pdf",
+        "ledger": "ap-ledger.xlsx",
+        "expected_outcome": "match",
+        "expected_discrepant_fields": [],
+        "outcome": "match",
+        "discrepant_fields": [],
+        "correct": true
+      },
+      {
+        "document": "digital-03.pdf",
+        "ledger": "ap-ledger.xlsx",
+        "expected_outcome": "match",
+        "expected_discrepant_fields": [],
+        "outcome": "match",
+        "discrepant_fields": [],
+        "correct": true
+      },
+      {
+        "document": "digital-04.pdf",
+        "ledger": "ap-ledger.xlsx",
+        "expected_outcome": "mismatch",
+        "expected_discrepant_fields": [
+          "total"
+        ],
+        "outcome": "mismatch",
+        "discrepant_fields": [
+          "total"
+        ],
+        "correct": true
+      },
+      {
+        "document": "digital-05.pdf",
+        "ledger": "ap-ledger.xlsx",
+        "expected_outcome": "match",
+        "expected_discrepant_fields": [],
+        "outcome": "match",
+        "discrepant_fields": [],
+        "correct": true
+      },
+      {
+        "document": "scanned-01.pdf",
+        "ledger": "ap-ledger.xlsx",
+        "expected_outcome": "match",
+        "expected_discrepant_fields": [],
+        "outcome": "match",
+        "discrepant_fields": [],
+        "correct": true
+      },
+      {
+        "document": "scanned-02.pdf",
+        "ledger": "ap-ledger.xlsx",
+        "expected_outcome": "match",
+        "expected_discrepant_fields": [],
+        "outcome": "match",
+        "discrepant_fields": [],
+        "correct": true
+      }
+    ]
+  },
+  "ocr": {
+    "pages": 15,
+    "mean_cer": 0.0006246690269460668,
+    "mean_wer": 0.007333333333333333,
+    "worst": [
+      {
+        "file": "image-02.png",
+        "page": 1,
+        "method": "ocr",
+        "cer": 0.0036363636363636364,
+        "wer": 0.05
+      },
+      {
+        "file": "scanned-05.pdf",
+        "page": 1,
+        "method": "ocr",
+        "cer": 0.002932551319648094,
+        "wer": 0.04
+      },
+      {
+        "file": "multi-invoice-scanned.pdf",
+        "page": 2,
+        "method": "ocr",
+        "cer": 0.0028011204481792717,
+        "wer": 0.02
+      },
+      {
+        "file": "scanned-01.pdf",
+        "page": 1,
+        "method": "ocr",
+        "cer": 0,
+        "wer": 0
+      },
+      {
+        "file": "scanned-02.pdf",
+        "page": 1,
+        "method": "ocr",
+        "cer": 0,
+        "wer": 0
+      }
+    ]
+  },
+  "errors": [
+    "multi-invoice-scanned.pdf EV7-360030 currency: expected \"GBP\", got null",
+    "multi-invoice-scanned.pdf EV7-360030: unexpected rule MISSING_CURRENCY"
+  ]
+}
