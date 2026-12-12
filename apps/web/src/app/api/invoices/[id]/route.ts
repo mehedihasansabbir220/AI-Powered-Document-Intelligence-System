@@ -92,7 +92,7 @@ export const PATCH = route<{ id: string }>({ role: "reviewer" }, async (req, { u
       if (field === "supplier_name") { values.push(normalizeSupplier(next)); sets.push(`supplier_normalized = $${values.length}`); }
     }
     if (body.line_items) {
-      const before = JSON.stringify(current.line_items.map((li: Record<string, unknown>) => [li.description, norm(li.quantity), norm(li.unit_price), norm(li.amount)]));
+      const before = JSON.stringify(current.line_items.map((li) => [li.description, norm(li.quantity), norm(li.unit_price), norm(li.amount)]));
       const after = JSON.stringify(body.line_items.map((li) => [li.description, li.quantity, li.unit_price, li.amount]));
       if (before !== after) {
         changes.push({ field: "line_items", old: `${current.line_items.length} item(s)`, new: `${body.line_items.length} item(s)` });

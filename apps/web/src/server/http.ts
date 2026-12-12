@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { ZodError, type ZodType } from "zod";
+import { ZodError, type z, type ZodTypeAny } from "zod";
 import { SESSION_COOKIE, userFromToken, type Role, type SessionUser } from "./auth/session";
 import { env } from "./env";
 import { rateLimit } from "./rateLimit";
@@ -72,7 +72,7 @@ export function errorResponse(err: unknown, requestId: string): Response {
   return NextResponse.json({ error: { code: "internal_error", message: "Internal server error", request_id: requestId } }, { status: 500, headers: { "x-request-id": requestId } });
 }
 
-export async function parseJson<T>(req: NextRequest, schema: ZodType<T>): Promise<T> {
+export async function parseJson<S extends ZodTypeAny>(req: NextRequest, schema: S): Promise<z.output<S>> {
   let body: unknown;
   try {
     body = await req.json();
@@ -82,7 +82,7 @@ export async function parseJson<T>(req: NextRequest, schema: ZodType<T>): Promis
   return schema.parse(body);
 }
 
-export function parseQuery<T>(req: NextRequest, schema: ZodType<T>): T {
+export function parseQuery<S extends ZodTypeAny>(req: NextRequest, schema: S): z.output<S> {
   return schema.parse(Object.fromEntries(req.nextUrl.searchParams.entries()));
 }
 

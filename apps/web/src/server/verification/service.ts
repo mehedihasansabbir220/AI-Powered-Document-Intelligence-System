@@ -81,15 +81,15 @@ export async function runComparison(
   return { comparisonId };
 }
 
-export async function getComparison(id: string) {
-  const cmp = await one<Record<string, unknown>>(
+export async function getComparison(id: string): Promise<(Record<string, unknown> & { left_document_id: string; right_document_id: string; discrepancies: Record<string, unknown>[] }) | null> {
+  const cmp = await one<Record<string, unknown> & { left_document_id: string; right_document_id: string }>(
     `SELECT c.*, l.original_filename AS left_filename, r.original_filename AS right_filename
        FROM document_comparisons c JOIN documents l ON l.id = c.left_document_id JOIN documents r ON r.id = c.right_document_id
       WHERE c.id = $1`,
     [id],
   );
   if (!cmp) return null;
-  const discrepancies = await query(
+  const discrepancies = await query<Record<string, unknown>>(
     `SELECT d.*, li.invoice_number AS left_invoice_number, ri.invoice_number AS right_invoice_number
        FROM comparison_discrepancies d
        LEFT JOIN invoices li ON li.id = d.left_invoice_id LEFT JOIN invoices ri ON ri.id = d.right_invoice_id

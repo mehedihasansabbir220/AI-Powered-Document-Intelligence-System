@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { HttpError, parseJson, route, uuidParam } from "@/server/http";
+import { badRequest, HttpError, route, uuidParam } from "@/server/http";
 import { startRun } from "@/server/pipeline/runner";
 import { getAccessibleDocument } from "@/server/repos/documents";
 
@@ -12,7 +12,8 @@ const schema = z.object({ mode: z.enum(["resume", "full"]).default("resume") });
  */
 export const POST = route<{ id: string }>({ role: "reviewer" }, async (req, { user, params }) => {
   const doc = await getAccessibleDocument(user, uuidParam(params.id));
-  const { mode } = await parseJson(req, schema.or(z.object({}).transform(() => ({ mode: "resume" as const }))));
+  const raw = await req.text();
+  const { mode } = schema.parse(raw.trim() ? JSON.parse(raw) : {});
   if (doc.status === "processing" || doc.status === "queued") {
     throw new HttpError(409, "already_processing", "Document is already being processed");
   }
