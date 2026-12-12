@@ -67,6 +67,22 @@ describe("Gemini provider", () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1); // no aggressive retry
   });
 
+  it("waits out a per-minute 429 using the server's retryDelay, with bounded retries", async () => {
+    const rpm = () => new Response(JSON.stringify({ error: { code: 429, status: "RESOURCE_EXHAUSTED", message: "rate",
+      details: [{ violations: [{ quotaId: "GenerateRequestsPerMinutePerProjectPerModel-FreeTier" }] }, { retryDelay: "0.05s" }] } }), { status: 429 });
+    const once = vi.fn().mockResolvedValueOnce(rpm()).mockResolvedValueOnce(ok({ invoices: [validInvoice] }));
+    const started = Date.now();
+    const out = await new GeminiProvider(cfg(once as unknown as typeof fetch)).extractInvoices([{ page_number: 1, text: "x" }]);
+    expect(out.result.invoices).toHaveLength(1);
+    expect(once).toHaveBeenCalledTimes(2);
+    expect(Date.now() - started).toBeGreaterThanOrEqual(45); // honoured retryDelay
+
+    const always = vi.fn(async () => rpm());
+    const err = await new GeminiProvider({ ...cfg(always as unknown as typeof fetch), rateLimitRetries: 2 }).extractInvoices([{ page_number: 1, text: "x" }]).catch((e) => e);
+    expect(err).toMatchObject({ kind: "rate_limited" });
+    expect(always).toHaveBeenCalledTimes(3); // 1 + 2 retries, then the job-level backoff takes over
+  });
+
   it("classifies per-minute 429, 5xx and timeouts as retryable", async () => {
     const rpm = classifyHttpError(429, { error: { details: [{ violations: [{ quotaId: "GenerateRequestsPerMinutePerProjectPerModel-FreeTier" }] }, { retryDelay: "12s" }] } });
     expect(rpm).toMatchObject({ kind: "rate_limited", retryAfterMs: 12000 });

@@ -11,6 +11,10 @@ export interface GeminiConfig {
   timeoutMs: number;
   minIntervalMs: number;
   maxRepairAttempts?: number;
+  /** Per-request retries after a per-minute 429, each after the server's retryDelay (capped). Default 2. */
+  rateLimitRetries?: number;
+  /** Upper bound for any single rate-limit wait, ms. Default 60 s. */
+  maxRateLimitWaitMs?: number;
   fetchImpl?: typeof fetch;
   baseUrl?: string;
 }
@@ -58,6 +62,16 @@ export function classifyHttpError(status: number, body: GoogleErrorBody | null):
 }
 
 let lastCallAt = 0;
+/** Grows after each per-minute 429 (adaptive pacing for the whole process); never below the configured interval. */
+let adaptiveIntervalMs = 0;
+
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(new AiProviderError("transient", "Gemini request aborted"));
+    const t = setTimeout(resolve, ms);
+    signal?.addEventListener("abort", () => { clearTimeout(t); reject(new AiProviderError("transient", "Gemini request aborted")); }, { once: true });
+  });
+}
 
 export class GeminiProvider implements InvoiceExtractionProvider {
   readonly name = "gemini";
@@ -96,14 +110,34 @@ export class GeminiProvider implements InvoiceExtractionProvider {
     throw Object.assign(new AiProviderError("malformed_output", "Gemini output failed schema validation after bounded retries"), { rawResponse: lastRaw });
   }
 
-  private async throttle(): Promise<void> {
-    const wait = lastCallAt + this.cfg.minIntervalMs - Date.now();
-    if (wait > 0) await new Promise((r) => setTimeout(r, wait));
-    lastCallAt = Date.now();
+  private async throttle(signal?: AbortSignal): Promise<void> {
+    const interval = Math.max(this.cfg.minIntervalMs, adaptiveIntervalMs);
+    const wait = lastCallAt + interval - Date.now();
+    lastCallAt = Date.now() + Math.max(0, wait);
+    if (wait > 0) await sleep(wait, signal);
   }
 
+  /**
+   * One generateContent call. A per-minute 429 is honoured, not hammered: wait the server's
+   * retryDelay (capped), slow the pacing for later requests, and retry a bounded number of times.
+   * A daily-quota 429 (quota_exhausted) is never retried here.
+   */
   private async generate(contents: unknown[], signal?: AbortSignal): Promise<{ text: string; raw: unknown }> {
-    await this.throttle();
+    const retries = this.cfg.rateLimitRetries ?? 2;
+    const cap = this.cfg.maxRateLimitWaitMs ?? 60_000;
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await this.generateOnce(contents, signal);
+      } catch (err) {
+        if (!(err instanceof AiProviderError) || err.kind !== "rate_limited" || attempt >= retries) throw err;
+        adaptiveIntervalMs = Math.min(Math.max(this.cfg.minIntervalMs, adaptiveIntervalMs) * 1.5, 15_000);
+        await sleep(Math.min(err.retryAfterMs ?? 30_000, cap), signal);
+      }
+    }
+  }
+
+  private async generateOnce(contents: unknown[], signal?: AbortSignal): Promise<{ text: string; raw: unknown }> {
+    await this.throttle(signal);
     const timeout = AbortSignal.timeout(this.cfg.timeoutMs);
     const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
     let res: Response;
