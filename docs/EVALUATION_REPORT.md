@@ -50,6 +50,8 @@ dataset, so the held-out set is the fair measure of it.
 | Metric | Run 1: prompt v1 (main) | Run 2: prompt v2 (main) | **Run 3: prompt v2 (held-out)** |
 |---|---|---|---|
 | Documents processed successfully | 29 / 29 | 29 / 29 | **29 / 29** |
+| Document failure rate | 0% (0 / 29) | 0% (0 / 29) | **0% (0 / 29)** |
+| Documents routed to manual review | 12 / 29 | 8 / 29 | **9 / 29** |
 | Invoices found (recall / precision) | 100% / 100% | 100% / 100% | **100% / 100%** |
 | Field-level accuracy | 98.6%¹ | 99.7% | **99.7%** |
 | Invoices with every field correct | 86.8%¹ | 97.4% | **97.4%** |
