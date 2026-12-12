@@ -513,11 +513,17 @@ async function completion(ctx: StageContext): Promise<StageOutcome> {
   return { status: "completed", documentStatus: status, message: `final status ${status}` };
 }
 
+let extractionProviderFactory: () => InvoiceExtractionProvider = createExtractionProvider;
+/** Test seam: replace the AI provider (e.g. with a stub that simulates quota exhaustion). */
+export function setExtractionProviderFactory(factory: (() => InvoiceExtractionProvider) | null): void {
+  extractionProviderFactory = factory ?? createExtractionProvider;
+}
+
 export const PROCESSORS: Record<Exclude<Stage, "DOCUMENT_UPLOAD">, (ctx: StageContext) => Promise<StageOutcome>> = {
   DOCUMENT_VALIDATION: documentValidation,
   DOCUMENT_PARSING: documentParsing,
   OCR_PROCESSING: ocrProcessing,
-  AI_EXTRACTION: (ctx) => aiExtraction(ctx),
+  AI_EXTRACTION: (ctx) => aiExtraction(ctx, extractionProviderFactory),
   FINANCIAL_VALIDATION: financialValidation,
   CROSS_DOCUMENT_VERIFICATION: crossDocumentVerification,
   EMBEDDING_GENERATION: embeddingGeneration,

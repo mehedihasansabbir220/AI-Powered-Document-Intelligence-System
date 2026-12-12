@@ -5,11 +5,14 @@ import type { StageJobData } from "./pipeline/stages";
 export const PIPELINE_QUEUE = "documind-pipeline";
 export const DEAD_LETTER_QUEUE = "documind-dead-letter";
 
+export const queuePrefix = () => process.env.QUEUE_PREFIX || "documind";
+
 const g = globalThis as unknown as { __pipelineQueue?: Queue<StageJobData>; __dlq?: Queue };
 
 export function pipelineQueue(): Queue<StageJobData> {
   g.__pipelineQueue ??= new Queue<StageJobData>(PIPELINE_QUEUE, {
     connection: redis(),
+    prefix: queuePrefix(),
     defaultJobOptions: {
       attempts: 3,
       backoff: { type: "exponential", delay: 10_000 },
@@ -21,7 +24,7 @@ export function pipelineQueue(): Queue<StageJobData> {
 }
 
 export function deadLetterQueue(): Queue {
-  g.__dlq ??= new Queue(DEAD_LETTER_QUEUE, { connection: redis() });
+  g.__dlq ??= new Queue(DEAD_LETTER_QUEUE, { connection: redis(), prefix: queuePrefix() });
   return g.__dlq;
 }
 

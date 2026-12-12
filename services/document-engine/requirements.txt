@@ -1,4 +1,5 @@
-# Python 3.12 is required: paddlepaddle 2.6.x publishes wheels for CPython 3.8-3.12 only.
+# Python 3.12 recommended (tested). PaddleOCR 3.x / Paddle 3.x: the 2.x line (paddlepaddle 2.6.2)
+# hangs indefinitely in text detection on Apple Silicon (verified on M2 / macOS); see docs/TECHNICAL_DECISIONS.md.
 fastapi==0.115.6
 uvicorn[standard]==0.34.0
 pydantic==2.10.4
@@ -8,9 +9,9 @@ pandas==2.2.3
 openpyxl==3.1.5
 xlrd==2.0.2
 Pillow==13.0.0
-paddleocr==2.9.1
-paddlepaddle==2.6.2
-# paddle 2.6 imports setuptools at runtime; Python 3.12 venvs no longer bundle it.
+paddleocr==3.3.3
+paddlepaddle==3.2.2
+# paddle imports setuptools at runtime; Python 3.12 venvs no longer bundle it.
 setuptools==79.0.1
 # Local, open-source embeddings (ONNX, CPU). No paid embedding API.
 fastembed==0.9.1

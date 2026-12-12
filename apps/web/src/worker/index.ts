@@ -3,12 +3,13 @@ import { Worker } from "bullmq";
 import { env } from "../server/env";
 import { processStageJob } from "../server/pipeline/runner";
 import type { StageJobData } from "../server/pipeline/stages";
-import { PIPELINE_QUEUE } from "../server/queue";
+import { PIPELINE_QUEUE, queuePrefix } from "../server/queue";
 import { redis } from "../server/redis";
 import { pool } from "../server/db";
 
 const worker = new Worker<StageJobData>(PIPELINE_QUEUE, processStageJob, {
   connection: redis(),
+  prefix: queuePrefix(),
   concurrency: env().WORKER_CONCURRENCY,
   lockDuration: 120_000, // long OCR batches; lock is renewed automatically while the job runs
   stalledInterval: 60_000,

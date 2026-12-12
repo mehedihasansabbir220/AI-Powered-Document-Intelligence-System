@@ -27,6 +27,8 @@ class Settings:
         self.upload_dir: Path = (path if path.is_absolute() else repo_root / path).resolve()
         self.engine_token: str | None = os.environ.get("DOCUMENT_ENGINE_TOKEN") or None
         self.ocr_lang: str = os.environ.get("OCR_LANG", "en")
+        self.ocr_det_model: str = os.environ.get("OCR_DET_MODEL", "PP-OCRv5_mobile_det")
+        self.ocr_rec_model: str = os.environ.get("OCR_REC_MODEL", "en_PP-OCRv5_mobile_rec")
         self.ocr_dpi: int = int(os.environ.get("OCR_DPI", "200"))
         self.min_text_chars: int = int(os.environ.get("MIN_TEXT_LAYER_CHARS", "25"))
         self.max_sheet_rows: int = int(os.environ.get("MAX_SHEET_ROWS", "50000"))

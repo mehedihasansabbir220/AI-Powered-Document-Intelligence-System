@@ -16,7 +16,7 @@ export async function listInvoicesForDocument(documentId: string, includeRaw: bo
 
 export async function listInvoices(where: string, params: unknown[], includeRaw: boolean): Promise<InvoiceDetail[]> {
   const invoices = await query<Record<string, unknown> & { id: string; document_id: string; updated_at: string }>(
-    `SELECT i.*, d.original_filename, d.file_kind
+    `SELECT i.*, d.original_filename, d.file_kind, d.mime_type
        FROM invoices i JOIN documents d ON d.id = i.document_id
       WHERE ${where} ORDER BY i.source_index`,
     params,

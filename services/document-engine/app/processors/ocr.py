@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import threading
 from pathlib import Path
 
@@ -21,13 +22,27 @@ _infer_lock = threading.Lock()  # PaddleOCR predictors are not thread-safe
 
 
 def engine():
+    """PaddleOCR 3.x pipeline (PP-OCRv5 mobile models; downloaded once, then cached locally).
+
+    Document unwarping/orientation models are disabled: we do our own deskew and they
+    add latency without benefit for flat scans.
+    """
     global _engine
     if _engine is None:
         with _engine_lock:
             if _engine is None:
+                os.environ.setdefault("PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK", "True")
                 from paddleocr import PaddleOCR
 
-                _engine = PaddleOCR(use_angle_cls=True, lang=settings().ocr_lang, show_log=False)
+                s = settings()
+                _engine = PaddleOCR(
+                    lang=s.ocr_lang,
+                    text_detection_model_name=s.ocr_det_model,
+                    text_recognition_model_name=s.ocr_rec_model,
+                    use_doc_orientation_classify=False,
+                    use_doc_unwarping=False,
+                    use_textline_orientation=False,
+                )
     return _engine
 
 
@@ -46,12 +61,33 @@ def estimate_skew(gray: np.ndarray) -> float:
     return float(angle)
 
 
+NOISE_THRESHOLD = 1.5       # MAD sigma; clean renders measure ~0, synthetic scan noise ~3
+LOW_CONTRAST_RANGE = 100.0  # p99 - p1 grey levels
+
+
+def estimate_noise(gray: np.ndarray) -> float:
+    """Robust noise sigma estimate: median absolute deviation of the high-frequency residual."""
+    residual = gray.astype(np.int16) - cv2.medianBlur(gray, 3).astype(np.int16)
+    return float(np.median(np.abs(residual)) * 1.4826)
+
+
 def preprocess(rgb: np.ndarray) -> tuple[np.ndarray, dict]:
-    """Grayscale -> denoise -> contrast (CLAHE) -> deskew. Returns BGR image for PaddleOCR."""
+    """Grayscale -> (adaptive) denoise -> (adaptive) contrast -> deskew. Returns BGR for PaddleOCR.
+
+    Denoising and CLAHE are applied only when measured necessary: on clean renders they
+    measurably damage thin glyphs (e.g. a hyphen read as "·"), see docs/EVALUATION.md.
+    """
     gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
-    gray = cv2.medianBlur(gray, 3)
-    clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
-    gray = clahe.apply(gray)
+    noise = estimate_noise(gray)
+    # Dynamic range between dark ink and paper; std() is misleading for mostly-white pages.
+    lo, hi = np.percentile(gray, [1, 99])
+    contrast = float(hi - lo)
+    denoise = noise >= NOISE_THRESHOLD
+    enhance = contrast < LOW_CONTRAST_RANGE
+    if denoise:
+        gray = cv2.fastNlMeansDenoising(gray, None, h=min(30.0, 6.0 + noise * 3.0), templateWindowSize=7, searchWindowSize=21)
+    if enhance:
+        gray = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8)).apply(gray)
     angle = estimate_skew(gray)
     applied = 0.0
     if 0.3 <= abs(angle) <= 15:
@@ -59,7 +95,13 @@ def preprocess(rgb: np.ndarray) -> tuple[np.ndarray, dict]:
         matrix = cv2.getRotationMatrix2D((w / 2, h / 2), angle, 1.0)
         gray = cv2.warpAffine(gray, matrix, (w, h), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
         applied = angle
-    return cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR), {"deskew_degrees": round(applied, 2)}
+    return cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR), {
+        "deskew_degrees": round(applied, 2),
+        "noise_sigma": round(noise, 2),
+        "denoised": denoise,
+        "contrast_range": round(contrast, 1),
+        "contrast_enhanced": enhance,
+    }
 
 
 def assemble_text(lines: list[tuple[list[float], str, float]]) -> str:
@@ -84,13 +126,17 @@ def assemble_text(lines: list[tuple[list[float], str, float]]) -> str:
 def ocr_array(rgb: np.ndarray) -> tuple[str, float | None, list[TextBlock], dict]:
     image, meta = preprocess(rgb)
     with _infer_lock:
-        result = engine().ocr(image, cls=True)
+        result = engine().predict(image)
     lines: list[tuple[list[float], str, float]] = []
     for page in result or []:
-        for box, (text, conf) in page or []:
-            xs = [p[0] for p in box]
-            ys = [p[1] for p in box]
-            lines.append(([float(min(xs)), float(min(ys)), float(max(xs)), float(max(ys))], text, float(conf)))
+        texts = page.get("rec_texts", []) or []
+        scores = page.get("rec_scores", []) or []
+        boxes = page.get("rec_boxes", []) if page.get("rec_boxes") is not None else []
+        for text, conf, box in zip(texts, scores, boxes):
+            if not str(text).strip():
+                continue
+            x0, y0, x1, y1 = (float(v) for v in list(box)[:4])
+            lines.append(([x0, y0, x1, y1], str(text), float(conf)))
     blocks = [TextBlock(text=t, bbox=[round(v, 1) for v in b], confidence=round(c, 4)) for b, t, c in lines]
     confidence = round(sum(c for _, _, c in lines) / len(lines), 4) if lines else None
     return assemble_text(lines), confidence, blocks, meta
